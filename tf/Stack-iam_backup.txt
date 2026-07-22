@@ -1,0 +1,83 @@
+# Data source to get current AWS account info
+data "aws_caller_identity" "current" {}
+
+# 1. Create IAM policy for the user to assume the role
+resource "aws_iam_policy" "assume_engineer_role_policy" {
+  name        = "AssumeEngineerRolePolicy"
+  description = "Policy to allow assuming the Engineer role"
+  
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = "sts:AssumeRole"
+        Resource = "arn:aws:iam::${var.ROLE_ACCOUNT_ID}:role/{var.AWS_ROLE_NAME}"
+      }
+    ]
+  })
+}
+
+# 2. Attach the policy to the user
+resource "aws_iam_user_policy_attachment" "stack_prog_chichi_assume_role" {
+  user       = "stack_prog_chichi"
+  policy_arn = aws_iam_policy.assume_engineer_role_policy.arn
+}
+
+# 3. Create or update the Engineer role with trust policy
+resource "aws_iam_role" "engineer_role" {
+  name = "Engineer"
+  
+  # Trust policy - allows the user account to assume this role
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${var.user_account_id}:root"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+  
+  # Optional: Add tags
+  tags = {
+    Name        = "Engineer"
+    Environment = "Dev"
+    Purpose     = "Cross-account access"
+  }
+}
+# 5. Example: Add permissions to the Engineer role
+resource "aws_iam_role_policy" "engineer_permissions" {
+  name = "EngineerPermissions"
+  role = aws_iam_role.engineer_role.id
+  
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeInstances",
+          "ec2:DescribeImages",
+          "s3:ListBucket",
+          "s3:GetObject"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# 6. Output the role ARN for reference
+output "engineer_role_arn" {
+  description = "ARN of the Engineer role"
+  value       = aws_iam_role.engineer_role.arn
+}
+
+output "assume_role_policy_arn" {
+  description = "ARN of the policy that allows assuming the Engineer role"
+  value       = aws_iam_policy.assume_engineer_role_policy.arn
+}
